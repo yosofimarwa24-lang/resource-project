@@ -1,0 +1,16 @@
+{
+  "name": "resource-platform",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "RE:SOURCE — AI-powered resource reuse platform. A second life for everything.",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "seed": "node scripts/seed-cli.js",
+    "reset": "node scripts/reset.js"
+  }
+}

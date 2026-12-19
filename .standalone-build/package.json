@@ -1,0 +1,10 @@
+{
+  "name": "resource-standalone-build",
+  "private": true,
+  "type": "module",
+  "description": "Rebuilds ../standalone/index.html from the main app sources. Run: npm install, then node build.mjs",
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "sql.js": "^1.17.0"
+  }
+}
