@@ -125,6 +125,18 @@ const SCHEMA = `
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
+  CREATE TABLE IF NOT EXISTS shared_items (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    title       TEXT NOT NULL,
+    category    TEXT NOT NULL,
+    condition   TEXT NOT NULL,
+    location    TEXT NOT NULL,
+    description TEXT NOT NULL,
+    contact     TEXT,
+    image_url   TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
   CREATE TABLE IF NOT EXISTS reports (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     reporter_id INTEGER REFERENCES users(id) ON DELETE SET NULL,

@@ -143,6 +143,30 @@ check('community posts', community.json.items.length >= 4);
 const post = await call('POST', '/api/community', { title: 'Smoke test story', body: 'We reused a stool this week and it worked well.' }, 'zahra');
 check('create community post', post.status === 200);
 
+const resources = await call('GET', '/api/resources');
+const sharedItems = resources.json?.items || [];
+check('community resources listed', resources.status === 200 && sharedItems.length >= 4, `count ${sharedItems.length}`);
+check('shared item shape', ['id', 'title', 'category', 'condition', 'location', 'description', 'contact', 'imageUrl', 'createdAt'].every((k) => k in (sharedItems[0] || {})));
+check('shared items newest first', sharedItems.every((it, i) => i === 0 || Date.parse(sharedItems[i - 1].createdAt) >= Date.parse(it.createdAt)));
+check('shared items storage mode reported', ['postgres', 'local'].includes(resources.json?.storage), String(resources.json?.storage));
+
+const badResource = await call('POST', '/api/resources', { title: 'x' });
+check('share item validation', badResource.status === 400);
+
+const shared = await call('POST', '/api/resources', {
+  title: 'Smoke test: reading lamp',
+  category: 'Electronics',
+  condition: 'Good',
+  location: 'District 4, Herat',
+  description: 'A small working desk lamp with a warm bulb, free to a student.',
+  contact: 'Smoke Tester · 0700 000 000',
+});
+check('share item saved', shared.status === 200 && shared.json?.item?.id > 0, shared.text?.slice(0, 120));
+
+const resourcesAfter = await call('GET', '/api/resources');
+check('shared item returned first', resourcesAfter.json?.items?.[0]?.id === shared.json?.item?.id);
+check('shared item persisted', resourcesAfter.json?.items?.some((it) => it.id === shared.json?.item?.id));
+
 const adminLogin = await call('POST', '/api/auth/login', { email: 'admin@example.com', password: 'resource123' }, 'admin');
 check('admin login', adminLogin.status === 200);
 

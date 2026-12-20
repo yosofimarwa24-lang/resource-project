@@ -13,6 +13,7 @@ import * as messagesApi from './src/api/messages.js';
 import * as aiApi from './src/api/ai.js';
 import * as impactApi from './src/api/impact.js';
 import * as communityApi from './src/api/community.js';
+import * as resourcesApi from './src/api/resources.js';
 import * as adminApi from './src/api/admin.js';
 import { listCategories } from './src/queries.js';
 
@@ -20,9 +21,10 @@ try { process.loadEnvFile(path.join(ROOT, '.env')); } catch { /* no .env file â€
 
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const PORT = Number(process.env.PORT) || 3000;
+const HAS_CLOUD_DB = Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL);
 
 const router = new Router();
-for (const mod of [authApi, listingsApi, requestsApi, messagesApi, aiApi, impactApi, communityApi, adminApi]) {
+for (const mod of [authApi, listingsApi, requestsApi, messagesApi, aiApi, impactApi, communityApi, resourcesApi, adminApi]) {
   mod.register(router);
 }
 router.get('/api/categories', () => ({ items: listCategories() }));
@@ -81,6 +83,7 @@ if (!process.env.VERCEL) {
     console.log(`  ${line}`);
     console.log(`   Local site   http://localhost:${PORT}`);
     console.log('   Data         SQLite file in ./data/resource.db');
+    console.log(`   Resources    ${HAS_CLOUD_DB ? 'Neon Postgres (shared_items) via DATABASE_URL/POSTGRES_URL' : 'local SQLite shared_items (set DATABASE_URL to use Neon Postgres)'}`);
     if (seeded) {
       console.log('   Demo data    loaded (9 accounts, 22 listings, 7 requests)');
       console.log('   Try logging in as zahra@example.com / resource123');

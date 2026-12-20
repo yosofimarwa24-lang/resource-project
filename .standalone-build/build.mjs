@@ -47,6 +47,13 @@ const standalonePlugin = {
     build.onResolve({ filter: /^sql\.js$/ }, () => ({
       path: require.resolve('sql.js/dist/sql-wasm-inline.js'),
     }));
+    // PostgreSQL is only loaded by the server when DATABASE_URL / POSTGRES_URL is set.
+    // The offline standalone app stores "Share an Item" entries in its in-browser SQLite.
+    build.onResolve({ filter: /^pg$/ }, () => ({ path: 'pg', namespace: 'standalone-pg-stub' }));
+    build.onLoad({ filter: /.*/, namespace: 'standalone-pg-stub' }, () => ({
+      contents: 'export class Pool { constructor() { throw new Error("PostgreSQL is not available in the offline app."); } } export default { Pool };',
+      loader: 'js',
+    }));
     // Standalone-specific wording tweaks (kept out of the server source).
     build.onLoad({ filter: /\.js$/ }, (args) => {
       const changes = patches.get(path.resolve(args.path));

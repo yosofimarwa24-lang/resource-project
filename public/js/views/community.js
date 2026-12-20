@@ -1,5 +1,6 @@
 import { api, store } from '../api.js';
-import { icon, esc, toast, openModal, initMotion, avatarHtml, timeAgo, districtOptions, fmtNum } from '../ui.js';
+import { icon, esc, toast, openModal, initMotion, avatarHtml, timeAgo, districtOptions, fmtNum, safeUrl, art } from '../ui.js';
+import { prepareImage } from '../imaging.js';
 import { requestCard, verifiedMark, roleLabel } from '../components.js';
 import { openMessageModal } from './listing.js';
 
@@ -8,6 +9,176 @@ const KIND_META = {
   initiative: ['Initiative', 'spark'],
   request: ['Request', 'gift'],
 };
+
+const SHARE_CONDITIONS = ['Like new', 'Good', 'Fair', 'Needs repair'];
+
+function shareArtSlug(category) {
+  const c = String(category || '').toLowerCase();
+  if (/furniture|wood/.test(c)) return 'furniture';
+  if (/cloth|textile|fabric/.test(c)) return 'textiles';
+  if (/electron|phone|computer/.test(c)) return 'electronics';
+  if (/appliance/.test(c)) return 'appliances';
+  if (/kitchen|household|cook/.test(c)) return 'kitchenware';
+  if (/glass|ceramic/.test(c)) return 'glass-ceramics';
+  if (/book|paper|station/.test(c)) return 'books-paper';
+  if (/metal/.test(c)) return 'metal';
+  if (/bicycle|bike|transport/.test(c)) return 'bicycles';
+  if (/toy|child|game/.test(c)) return 'toys';
+  if (/shoe|bag/.test(c)) return 'shoes-bags';
+  if (/building|construction|material/.test(c)) return 'construction';
+  if (/packag/.test(c)) return 'packaging';
+  if (/garden|outdoor|plant/.test(c)) return 'garden';
+  return 'other';
+}
+
+function sharedItemCard(item, index = 0) {
+  const image = safeUrl(item.imageUrl);
+  return `<article class="res-card share-card" data-reveal style="--d:${Math.min(index, 6) * 55}ms">
+    <div class="res-media">
+      ${image ? `<img src="${esc(image)}" alt="${esc(item.title)}" loading="lazy" />` : art(shareArtSlug(item.category))}
+      <div class="res-badges"><span class="badge badge-donation">${icon('gift')}Free to collect</span></div>
+    </div>
+    <div class="res-body">
+      <div class="share-tags">
+        <span class="tag">${esc(item.category)}</span>
+        <span class="tag share-cond">${esc(item.condition)}</span>
+      </div>
+      <h3 class="res-title">${esc(item.title)}</h3>
+      <p class="share-desc">${esc(item.description)}</p>
+      <div class="res-foot">
+        <span class="res-meta">${icon('pin')}${esc(item.location)}</span>
+        <span class="res-meta">${timeAgo(item.createdAt)}</span>
+      </div>
+      ${item.contact ? `<div class="share-contact" title="${esc(item.contact)}">${icon('phone')}<span>${esc(item.contact)}</span></div>` : ''}
+    </div>
+  </article>`;
+}
+
+function openShareModal({ onShared }) {
+  const cats = store.categories || [];
+  openModal({
+    title: 'Share an Item',
+    sub: 'Give something you no longer need a second home. It will appear on the Community Resources board for everyone.',
+    wide: true,
+    body: `<form id="shareForm" class="form-grid">
+        <div class="field">
+          <label for="shTitle">Item title</label>
+          <input class="input" id="shTitle" maxlength="120" required placeholder="e.g. Warm children's coats (ages 6–12)" autocomplete="off" />
+        </div>
+        <div class="form-grid two">
+          <div class="field">
+            <label for="shCategory">Category</label>
+            <select class="select" id="shCategory" required>
+              <option value="">Choose a category</option>
+              ${cats.map((c) => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label for="shCondition">Condition</label>
+            <select class="select" id="shCondition" required>
+              <option value="">Choose condition</option>
+              ${SHARE_CONDITIONS.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="form-grid two">
+          <div class="field">
+            <label for="shLocation">Location / district</label>
+            <input class="input" id="shLocation" maxlength="100" required placeholder="e.g. District 4, Herat" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="shContact">Contact</label>
+            <input class="input" id="shContact" maxlength="140" required placeholder="Phone, WhatsApp or email" autocomplete="off" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="shDesc">Description</label>
+          <textarea class="textarea" id="shDesc" maxlength="1200" required placeholder="What is it, what condition is it in, and who could use it?"></textarea>
+        </div>
+        <div class="field">
+          <span class="label">Photo <span class="muted" style="font-weight:400">(optional)</span></span>
+          <input type="file" id="shPhoto" accept="image/jpeg,image/png,image/webp" hidden />
+          <div class="share-photo-row">
+            <button type="button" class="btn btn-outline btn-sm" id="shPhotoBtn">${icon('image')}Choose photo</button>
+            <span class="small muted" id="shPhotoName">JPG, PNG or WebP · up to 15 MB</span>
+          </div>
+          <div class="share-preview" id="shPreview" hidden>
+            <img id="shPreviewImg" alt="Selected item photo preview" />
+            <button type="button" class="btn btn-soft btn-sm" id="shRemovePhoto">${icon('x')}Remove photo</button>
+          </div>
+        </div>
+        <div class="form-error" id="shErr" hidden></div>
+        <button class="btn btn-primary btn-block btn-lg" id="shSubmit" type="submit">${icon('gift')}Share item</button>
+      </form>`,
+    mount(el, close) {
+      const form = el.querySelector('#shareForm');
+      const errEl = el.querySelector('#shErr');
+      const btn = el.querySelector('#shSubmit');
+      const photoInput = el.querySelector('#shPhoto');
+      const photoBtn = el.querySelector('#shPhotoBtn');
+      const photoName = el.querySelector('#shPhotoName');
+      const preview = el.querySelector('#shPreview');
+      const previewImg = el.querySelector('#shPreviewImg');
+      const removeBtn = el.querySelector('#shRemovePhoto');
+      let imageUrl = null;
+
+      const resetPhoto = () => {
+        imageUrl = null;
+        photoInput.value = '';
+        preview.hidden = true;
+        previewImg.removeAttribute('src');
+        photoName.textContent = 'JPG, PNG or WebP · up to 15 MB';
+      };
+
+      photoBtn.addEventListener('click', () => photoInput.click());
+      photoInput.addEventListener('change', async () => {
+        const file = photoInput.files && photoInput.files[0];
+        if (!file) return;
+        errEl.hidden = true;
+        photoName.textContent = 'Preparing photo…';
+        try {
+          const { dataUrl } = await prepareImage(file);
+          imageUrl = dataUrl;
+          previewImg.src = dataUrl;
+          preview.hidden = false;
+          photoName.textContent = 'Photo ready';
+        } catch (err) {
+          resetPhoto();
+          errEl.textContent = err.message || 'That photo could not be added. Please try another one.';
+          errEl.hidden = false;
+        }
+      });
+      removeBtn.addEventListener('click', resetPhoto);
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errEl.hidden = true;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner"></span>Sharing…';
+        try {
+          const res = await api.post('/api/resources', {
+            title: el.querySelector('#shTitle').value,
+            category: el.querySelector('#shCategory').value,
+            condition: el.querySelector('#shCondition').value,
+            location: el.querySelector('#shLocation').value,
+            description: el.querySelector('#shDesc').value,
+            contact: el.querySelector('#shContact').value,
+            imageUrl,
+          });
+          close();
+          toast('Item shared! Neighbours can now see it on the board.');
+          if (onShared) onShared(res.item);
+        } catch (err) {
+          errEl.textContent = err.message || 'Something went wrong. Please try again.';
+          errEl.hidden = false;
+          btn.disabled = false;
+          btn.innerHTML = `${icon('gift')}Share item`;
+          errEl.scrollIntoView({ block: 'nearest' });
+        }
+      });
+    },
+  });
+}
 
 function openOfferModal({ ctx, requestId, requestTitle, requesterId, requesterName, onDone }) {
   if (!store.user) { toast('Please log in to offer an item.', 'error'); ctx.go('/login'); return; }
@@ -126,6 +297,22 @@ export default async function community(root, ctx) {
     </div>
   </section>
 
+  <section class="section share-section">
+    <div class="container">
+      <div class="share-head">
+        <div>
+          <span class="eyebrow">Community Resources</span>
+          <h2 class="h2">Share an item, give it a second home.</h2>
+          <p class="lead">Free things offered by neighbours across Herat. See something you can use? Contact the person directly — or pass on something you no longer need.</p>
+        </div>
+        <button class="btn btn-primary btn-lg" id="shareItemBtn" type="button">${icon('plus')}Share an Item</button>
+      </div>
+      <div id="resourceFeed" class="res-grid cols-4 share-grid" aria-live="polite">
+        ${Array.from({ length: 4 }, () => '<div class="skeleton" style="height:320px"></div>').join('')}
+      </div>
+    </div>
+  </section>
+
   <section class="section" style="padding-top:40px">
     <div class="container two-col">
       <div>
@@ -164,6 +351,56 @@ export default async function community(root, ctx) {
 
   const postsEl = root.querySelector('#posts');
   const reqEl = root.querySelector('#reqList');
+  const resourceFeed = root.querySelector('#resourceFeed');
+  let resources = [];
+
+  function resourceSkeletons() {
+    resourceFeed.innerHTML = Array.from({ length: 4 }, () => '<div class="skeleton" style="height:320px"></div>').join('');
+  }
+
+  function renderResources() {
+    if (!resources.length) {
+      resourceFeed.innerHTML = `<div class="empty share-empty">
+        <div class="e-ic">${icon('gift')}</div>
+        <h3>No items shared yet</h3>
+        <p>Be the first neighbour to pass something on — it might be exactly what someone needs.</p>
+        <button class="btn btn-primary" id="shareFirstBtn" type="button" style="margin-top:18px">${icon('plus')}Share an Item</button>
+      </div>`;
+      resourceFeed.querySelector('#shareFirstBtn')?.addEventListener('click', openShare);
+      return;
+    }
+    resourceFeed.innerHTML = resources.map((item, i) => sharedItemCard(item, i)).join('');
+    initMotion(resourceFeed);
+  }
+
+  function openShare() {
+    openShareModal({
+      onShared(item) {
+        if (!item) return;
+        resources = [item, ...resources.filter((x) => Number(x.id) !== Number(item.id))];
+        renderResources();
+      },
+    });
+  }
+
+  async function loadResources() {
+    try {
+      const res = await api.get('/api/resources');
+      resources = Array.isArray(res.items) ? res.items : [];
+      renderResources();
+    } catch (err) {
+      resourceFeed.innerHTML = `<div class="empty share-empty">
+        <div class="e-ic">${icon('alert')}</div>
+        <h3>Community resources could not load</h3>
+        <p>${esc(err.message || 'Please try again in a moment.')}</p>
+        <button class="btn btn-soft btn-sm" id="retryResources" type="button" style="margin-top:16px">${icon('refresh')}Try again</button>
+      </div>`;
+      resourceFeed.querySelector('#retryResources')?.addEventListener('click', () => {
+        resourceSkeletons();
+        loadResources();
+      });
+    }
+  }
 
   function renderPosts() {
     const list = activeKind === 'all' ? posts : posts.filter((p) => p.kind === activeKind);
@@ -244,6 +481,8 @@ export default async function community(root, ctx) {
     openRequestModal({ ctx, onDone: loadRequests });
   });
 
+  root.querySelector('#shareItemBtn').addEventListener('click', openShare);
+
   const form = root.querySelector('#postForm');
   form?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -269,5 +508,5 @@ export default async function community(root, ctx) {
     }
   });
 
-  await load();
+  await Promise.all([load(), loadResources()]);
 }

@@ -6,15 +6,18 @@ snap a photo, get an instant analysis with reuse ideas, and publish it to a comm
 can donate, exchange, sell, repair or recycle it.
 
 Everything runs on a single Node.js process with a local SQLite database file and local
-images. No external database, no npm packages, no CDN. The only external service is Google
-Gemini, used by the photo scanner to analyze item photos; the Second-Life Generator and smart
-matching run locally.
+images. No CDN and no accounts to create. Google Gemini powers the optional photo scanner,
+and the **Community Resources** board can store shared items in an online **Neon Postgres**
+database (`pg`) when `DATABASE_URL` or `POSTGRES_URL` is set. Without a database URL the
+whole app runs locally with no extra installs.
 
 ---
 
 ## Quick start
 
-Requirements: **Node.js 22.5 or newer** (uses the built-in `node:sqlite` module). Nothing to install.
+Requirements: **Node.js 22.13 or newer** (uses the built-in `node:sqlite` module). Nothing to
+install for local use — the PostgreSQL driver (`pg`) is only loaded when `DATABASE_URL` or
+`POSTGRES_URL` is set (run `npm install` once first if you connect Neon Postgres locally).
 
 ```powershell
 # from the project folder
@@ -35,11 +38,12 @@ $env:PORT = "4173"; node server.js      # PowerShell
 PORT=4173 node server.js                # macOS / Linux
 ```
 
-Optional npm shortcuts (no dependencies to install): `npm start`, `npm run dev` (auto-restart
-on file changes), `npm run seed`, `npm run reset`.
+Optional npm shortcuts: `npm start`, `npm run dev` (auto-restart on file changes),
+`npm run seed`, `npm run reset`.
 
 On first run the database is created automatically in `data/resource.db` and filled with
-demo content (9 accounts, 22 listings, 7 community requests, 4 posts, 15 impact events).
+demo content (9 accounts, 22 listings, 7 community requests, 4 posts, 15 impact events). The
+Community Resources board adds 4 realistic Herat shared items on its first load.
 
 ### Reset the demo data
 
@@ -87,7 +91,11 @@ buttons that fill these in for you.
   (requests that fit this item), message the owner, offer the item to a matching request,
   edit / mark as reused / remove your own listings, report a listing.
 - **Community (`#/community`)** — share success stories and initiatives, browse open community
-  needs (requests), post a request, or offer an item to a request.
+  needs (requests), post a request, or offer an item to a request. The **Community Resources**
+  board at the top of the page lets anyone give away a free item with the **+ Share an Item**
+  button (title, category, condition, location, description, contact and an optional photo)
+  and shows every shared item newest first. Items posted by neighbours are saved in Neon
+  Postgres when a database URL is configured, so everyone sees the same board.
 - **Impact tracker (`#/impact`)** — items reused, material recovered (kg), estimated emissions
   avoided (CO₂e), breakdown by category and month, clearly labelled as estimates.
 - **Dashboard (`#/dashboard`)** — overview, my listings, my requests, smart matches,
@@ -138,6 +146,37 @@ For local tests, `GEMINI_API_URL` can point the server at a mock Gemini-compatib
 
 ---
 
+## Community Resources board (Neon Postgres)
+
+The **Community Resources** section on `#/community` lets anyone share a free item with
+neighbours using the **+ Share an Item** button (title, category, condition, location,
+description, contact and an optional photo). The board is powered by `/api/resources`:
+
+- `GET /api/resources` — returns all shared items, newest first (`{ items, total, storage }`).
+- `POST /api/resources` — validates the fields and saves the item, returning `{ ok, item }`
+  immediately.
+
+Storage is chosen automatically by `src/api/resources.js`:
+
+1. **Online Neon Postgres** when `DATABASE_URL` or `POSTGRES_URL` is set. The first request
+   creates the `shared_items` table if needed (`id SERIAL PRIMARY KEY`, `title`, `category`,
+   `condition`, `location`, `description`, `contact`, `image_url`, `created_at`) and seeds
+   4 realistic Herat items when the table is empty. Inserts are then visible to every
+   visitor on every serverless instance. SSL is enabled automatically for Neon hosts.
+2. **Local SQLite fallback** when neither variable is set — the same table lives in
+   `data/resource.db` (or the in-browser SQLite in the standalone build), seeded with the
+   same 4 demo items. Local development never crashes for lack of a database.
+
+To switch on cloud storage on the challenge Vercel deployment, attach Neon Postgres to the
+Vercel project (the challenge admin does this from the Vercel dashboard) and make sure
+`DATABASE_URL` (or `POSTGRES_URL`) is set in the project's environment variables. `pg` is
+already listed in `package.json` and installed automatically by Vercel. Never paste the
+connection string into source files or commit it; `.env` is gitignored. If a database URL
+is set but the database cannot be reached, the API answers with a clear 503 message instead
+of crashing the app.
+
+---
+
 ## Project structure
 
 ```
@@ -153,7 +192,7 @@ src/
   vision.js             Google Gemini vision client, prompt + schema, response validation
   ai.js                 local reuse library (categories, second-life generator)
   seed.js               demo data
-  api/                  auth, listings, requests, messages, ai, impact, community, admin
+  api/                  auth, listings, requests, messages, ai, impact, community, resources, admin
 public/
   index.html            app shell (header, mobile nav, main, footer, toasts, modal)
   css/app.css           design system and animations (emerald / forest / warm white)
@@ -173,7 +212,7 @@ data/
 scripts/
   reset.js              wipe + re-seed database and uploads
   seed-cli.js           seed only if the database is empty
-  smoke.mjs             API regression test (32 checks)
+  smoke.mjs             API regression test (40 checks)
 standalone/
   index.html            single-file offline version — double-click, no server or Node.js needed
 .standalone-build/      sources used to rebuild standalone/index.html (esbuild + browser shims)
@@ -189,6 +228,8 @@ Environment variables:
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Optional Gemini model override |
 | `GEMINI_API_URL` | `https://generativelanguage.googleapis.com/v1beta` | Optional API base URL override (used for local mock testing) |
 | `GEMINI_TIMEOUT_MS` | `45000` | Optional request timeout for the Gemini call |
+| `DATABASE_URL` | _(none)_ | **Online storage for Community Resources.** Neon Postgres connection string (e.g. `postgresql://user:password@host/db?sslmode=require`); when set, shared items use Postgres instead of local SQLite |
+| `POSTGRES_URL` | _(none)_ | Alternative name for the same Postgres connection string, used when `DATABASE_URL` is not set (Vercel/Neon integrations often set this) |
 
 Put these in a `.env` file next to `server.js` (loaded automatically on start) or in your
 hosting provider's environment variables. `.env` is gitignored — see `.env.example`.
@@ -214,13 +255,16 @@ clean demo data.
   The photo scanner is the one feature that needs the internet (it calls Google Gemini) and a
   `GEMINI_API_KEY`. Phone camera capture works on `localhost` in modern browsers; on other
   devices on the same network, use a browser that allows camera on HTTP or serve over HTTPS.
-- **Hosting:** the app stores data in a local SQLite file and local images, so for permanent
-  data it needs a host with a persistent disk (a small VPS, Render/Railway/Fly with a volume,
-  etc.). `vercel.json` + the default export in `server.js` also let it run as a Vercel
-  serverless function in **demo mode**: data goes to `/tmp/resource-data`, uploaded photos are
+- **Hosting:** the app stores most of its data in a local SQLite file and local images, so for
+  permanent data it needs a host with a persistent disk (a small VPS, Render/Railway/Fly with a
+  volume, etc.). `vercel.json` + the default export in `server.js` also let it run as a Vercel
+  serverless function: by default demo data goes to `/tmp/resource-data`, uploaded photos are
   stored inline in the database, and everything resets to the seeded demo content whenever the
-  serverless instance restarts. For a permanent online version, connect a hosted database
-  (Neon Postgres) and blob storage, keeping the same API surface.
+  serverless instance restarts. The **Community Resources** board is the exception: once Neon
+  Postgres is attached to the Vercel project and `DATABASE_URL`/`POSTGRES_URL` is set, items
+  shared with **+ Share an Item** are saved in Postgres and stay visible to everyone across
+  restarts and instances. For a fully permanent online version, move the remaining SQLite
+  tables and uploaded photos to hosted storage too, keeping the same API surface.
 
 ---
 
@@ -232,16 +276,18 @@ Node.js, no server, no database install and no internet connection.
 
 - **Open it:** double-click `standalone/index.html` (or drag it into Chrome, Edge, Firefox
   or Safari). Every page works: Home, Discover, listing pages, AI Scanner (local heuristic
-  scan — the Gemini-powered scanner lives in the full app), Second Life generator, Community,
-  Impact, How it works, About, Contact, Log in / Register, Dashboard (all tabs, messages,
-  settings) and the Admin panel.
+  scan — the Gemini-powered scanner lives in the full app), Second Life generator, Community
+  (including the Community Resources **+ Share an Item** board), Impact, How it works, About,
+  Contact, Log in / Register, Dashboard (all tabs, messages, settings) and the Admin panel.
 - **Demo login:** the same demo accounts work (`zahra@example.com` / `resource123`, or use the
   one-click buttons on the login page). First launch seeds the same demo content; every change
   you make is saved automatically on this computer.
 - **Where data lives:** in the browser's own storage for that file (IndexedDB, with a
   localStorage fallback). Close the file or the browser and reopen it — your listings, photos,
-  messages, posts and login are still there. Clearing the browser's site data for the file
-  resets it to fresh demo content. Different browsers keep separate copies.
+  messages, posts, shared Community Resources items and login are still there. The offline
+  build always uses this in-browser SQLite database (not Neon Postgres), seeded with the same
+  4 Community Resources demo items. Clearing the browser's site data for the file resets it to
+  fresh demo content. Different browsers keep separate copies.
 - **Photos** are stored inside the local database as compressed data URLs (same as the Vercel
   demo mode), so the single file stays portable and nothing is uploaded anywhere.
 - **Rebuild it** after changing anything in `src/` or `public/`:

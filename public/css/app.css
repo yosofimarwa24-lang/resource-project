@@ -1014,3 +1014,30 @@ img { max-width: 100%; }
 @media (min-width: 861px) {
   .sb-only-mobile { display: none; }
 }
+
+/* ---------- Community Resources (Share an Item) ---------- */
+.share-section { padding: 10px 0 14px; }
+.share-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 26px; }
+.share-head > div { max-width: 720px; }
+.share-head .h2 { margin: 12px 0 12px; }
+.share-head .lead { margin: 0; }
+.share-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.share-grid .skeleton { height: 320px; }
+.share-empty { grid-column: 1 / -1; }
+.share-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.share-tags .tag { padding: 4px 9px; font-size: 12px; }
+.share-cond { background: var(--mint); color: var(--emerald-700); font-weight: 600; }
+.share-desc { font-size: 13.5px; color: var(--muted); line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.share-contact { display: flex; align-items: center; gap: 7px; padding-top: 10px; border-top: 1px dashed var(--line-2); font-size: 13px; font-weight: 600; color: var(--forest-800); min-width: 0; user-select: text; }
+.share-contact svg { width: 14px; height: 14px; color: var(--emerald-600); flex: none; }
+.share-contact span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-photo-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.share-preview { display: flex; align-items: center; gap: 12px; }
+.share-preview[hidden] { display: none; }
+.share-preview img { width: 88px; height: 66px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); background: var(--paper-2); }
+
+@media (max-width: 640px) {
+  .share-head { align-items: flex-start; gap: 18px; }
+  .share-head .btn { width: 100%; }
+  .share-grid { grid-template-columns: 1fr; }
+}

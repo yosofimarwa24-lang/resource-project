@@ -21,6 +21,7 @@ import * as messagesApi from '../src/api/messages.js';
 import * as aiApi from '../src/api/ai.js';
 import * as impactApi from '../src/api/impact.js';
 import * as communityApi from '../src/api/community.js';
+import * as resourcesApi from '../src/api/resources.js';
 import * as adminApi from '../src/api/admin.js';
 
 /* --------------------------------------------------------------------------
@@ -222,7 +223,7 @@ async function clearSaved() {
    Router + API handlers (same modules as the server)
    -------------------------------------------------------------------------- */
 const router = new Router();
-for (const mod of [authApi, listingsApi, requestsApi, messagesApi, aiApi, impactApi, communityApi, adminApi]) {
+for (const mod of [authApi, listingsApi, requestsApi, messagesApi, aiApi, impactApi, communityApi, resourcesApi, adminApi]) {
   mod.register(router);
 }
 router.get('/api/categories', () => ({ items: listCategories() }));
