@@ -121,6 +121,7 @@ function openShareModal({ onShared }) {
       const previewImg = el.querySelector('#shPreviewImg');
       const removeBtn = el.querySelector('#shRemovePhoto');
       let imageUrl = null;
+      let busy = false;
 
       const resetPhoto = () => {
         imageUrl = null;
@@ -152,6 +153,8 @@ function openShareModal({ onShared }) {
 
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (busy) return;
+        busy = true;
         errEl.hidden = true;
         btn.disabled = true;
         btn.innerHTML = '<span class="spinner"></span>Sharing…';
@@ -169,6 +172,7 @@ function openShareModal({ onShared }) {
           toast('Item shared! Neighbours can now see it on the board.');
           if (onShared) onShared(res.item);
         } catch (err) {
+          busy = false;
           errEl.textContent = err.message || 'Something went wrong. Please try again.';
           errEl.hidden = false;
           btn.disabled = false;

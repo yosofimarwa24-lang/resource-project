@@ -158,12 +158,12 @@ function poolConfig(connectionString) {
 let pgState = null;
 
 async function ensurePgSchema(pool) {
-  await pool.query(PG_SCHEMA_SQL);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    // Serialises the first-run seed when several serverless instances start together.
+    // Serialises table creation and the first-run seed when several serverless instances start together.
     await client.query("SELECT pg_advisory_xact_lock(hashtext('resource_shared_items_seed_v1'))");
+    await client.query(PG_SCHEMA_SQL);
     const { rows } = await client.query('SELECT COUNT(*)::int AS count FROM shared_items');
     if (rows[0].count === 0) {
       for (const item of SEED_ITEMS) {
