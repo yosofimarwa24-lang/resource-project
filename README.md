@@ -77,6 +77,10 @@ buttons that fill these in for you.
 
 ## What you can do
 
+- **Homepage (`#/`)** — a plain-language guide to the six possible futures for any item
+  (Donate, Exchange, Set a Fair Price, Repair, Repurpose, Recycle) and how RE:SOURCE works:
+  snap one photo, see the options, choose and connect, track the impact. Listing cards live
+  only on Discover, with a "Browse Community Items →" shortcut from the homepage.
 - **AI Resource Scanner (`#/scan`)** — upload a photo or take one with your phone camera. The
   browser resizes and compresses the photo, then Google Gemini vision AI analyzes it and
   returns the item name and condition, three creative second-life ideas (with difficulty,
