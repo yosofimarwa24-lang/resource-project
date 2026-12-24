@@ -14,7 +14,9 @@ import * as aiApi from './src/api/ai.js';
 import * as impactApi from './src/api/impact.js';
 import * as communityApi from './src/api/community.js';
 import * as resourcesApi from './src/api/resources.js';
+import * as discoveryApi from './src/api/discovery.js';
 import * as adminApi from './src/api/admin.js';
+import { isCorsPath } from './src/api/discovery.js';
 import { listCategories } from './src/queries.js';
 
 try { process.loadEnvFile(path.join(ROOT, '.env')); } catch { /* no .env file — use system environment variables */ }
@@ -24,7 +26,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const HAS_CLOUD_DB = Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL);
 
 const router = new Router();
-for (const mod of [authApi, listingsApi, requestsApi, messagesApi, aiApi, impactApi, communityApi, resourcesApi, adminApi]) {
+for (const mod of [authApi, listingsApi, requestsApi, messagesApi, aiApi, impactApi, communityApi, resourcesApi, discoveryApi, adminApi]) {
   mod.register(router);
 }
 router.get('/api/categories', () => ({ items: listCategories() }));
@@ -34,8 +36,25 @@ export default async function handler(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = decodeURIComponent(url.pathname);
 
+  // Public CORS for API and AI agent discovery endpoints (including preflight).
+  if (isCorsPath(pathname)) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Max-Age', '86400');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+  }
+
   try {
-    if (pathname.startsWith('/api/')) {
+    const discoveryRoute = pathname === '/.well-known/ai-plugin.json'
+      || pathname === '/.well-known/ai-plugin.json/'
+      || pathname === '/openapi.json'
+      || pathname === '/openapi.json/';
+    if (pathname.startsWith('/api/') || discoveryRoute) {
       const match = router.match(req.method === 'HEAD' ? 'GET' : req.method, pathname);
       if (!match) throw new HttpError(404, 'That endpoint does not exist.');
       const body = ['POST', 'PATCH', 'PUT'].includes(req.method) ? await readJson(req) : {};

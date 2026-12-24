@@ -22,6 +22,7 @@ import * as aiApi from '../src/api/ai.js';
 import * as impactApi from '../src/api/impact.js';
 import * as communityApi from '../src/api/community.js';
 import * as resourcesApi from '../src/api/resources.js';
+import * as discoveryApi from '../src/api/discovery.js';
 import * as adminApi from '../src/api/admin.js';
 
 /* --------------------------------------------------------------------------
@@ -223,16 +224,24 @@ async function clearSaved() {
    Router + API handlers (same modules as the server)
    -------------------------------------------------------------------------- */
 const router = new Router();
-for (const mod of [authApi, listingsApi, requestsApi, messagesApi, aiApi, impactApi, communityApi, resourcesApi, adminApi]) {
+for (const mod of [authApi, listingsApi, requestsApi, messagesApi, aiApi, impactApi, communityApi, resourcesApi, discoveryApi, adminApi]) {
   mod.register(router);
 }
 router.get('/api/categories', () => ({ items: listCategories() }));
 router.get('/api/health', () => ({ ok: true, service: 'resource-standalone', time: new Date().toISOString() }));
 
+const CORS_HEADERS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
+  'access-control-allow-headers': 'Content-Type, Authorization',
+  'access-control-max-age': '86400',
+};
+
 function jsonResponse(status, payload) {
   return new Response(JSON.stringify(payload), {
     status,
     headers: {
+      ...CORS_HEADERS,
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'no-store',
     },
@@ -258,6 +267,7 @@ function persistNow() {
 }
 
 async function handleApi(method, rawPath, rawBody) {
+  if (method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
   let result;
   let status = 200;
   try {
@@ -306,7 +316,9 @@ function installFetchBridge() {
   const nativeFetch = typeof window.fetch === 'function' ? window.fetch.bind(window) : null;
   window.fetch = async (input, init = {}) => {
     const target = typeof input === 'string' ? input : (input && input.url) || '';
-    if (/^\/api(?:\/|$)/.test(target)) {
+    if (/^\/api(?:\/|$)/.test(target)
+      || /^\/\.well-known\/ai-plugin\.json(?:\?.*)?$/.test(target)
+      || /^\/openapi\.json(?:\?.*)?$/.test(target)) {
       const method = String(init.method || (input && input.method) || 'GET').toUpperCase();
       let rawBody = init.body;
       if (rawBody != null && typeof rawBody !== 'string') {

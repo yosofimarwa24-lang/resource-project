@@ -167,6 +167,55 @@ const resourcesAfter = await call('GET', '/api/resources');
 check('shared item returned first', resourcesAfter.json?.items?.[0]?.id === shared.json?.item?.id);
 check('shared item persisted', resourcesAfter.json?.items?.some((it) => it.id === shared.json?.item?.id));
 
+const byCategory = await call('GET', '/api/resources?category=electronics');
+check('community resources filter by category', byCategory.status === 200 && byCategory.json.items.length >= 1 && byCategory.json.items.every((it) => /electronics/i.test(it.category)), `count ${byCategory.json?.items?.length}`);
+
+const byLocation = await call('GET', '/api/resources?location=Injil');
+check('community resources filter by location', byLocation.status === 200 && byLocation.json.items.length >= 1 && byLocation.json.items.every((it) => /injil/i.test(it.location)), `count ${byLocation.json?.items?.length}`);
+
+const byBoth = await call('GET', '/api/resources?category=Books&location=Injil');
+check('community resources combine filters', byBoth.status === 200 && byBoth.json.items.length >= 1 && byBoth.json.items.every((it) => /books/i.test(it.category) && /injil/i.test(it.location)), `count ${byBoth.json?.items?.length}`);
+
+const idea = await call('POST', '/api/ai/second-life', { prompt: 'old wooden pallet from a workshop', condition: 'good' });
+check('second-life endpoint returns ideas', idea.status === 200 && typeof idea.json?.result?.itemLabel === 'string' && idea.json?.result?.ideas?.length > 0);
+
+// ---------- AI agent discovery, OpenAPI and CORS ----------
+const manifest = await call('GET', '/.well-known/ai-plugin.json');
+check('AI plugin manifest served', manifest.status === 200 && manifest.json?.name_for_human === 'RE:SOURCE' && /AI-powered resource reuse & community sharing platform for Herat, Afghanistan/.test(manifest.json?.description || '') && /\/openapi\.json$/.test(manifest.json?.api?.url || '') && Array.isArray(manifest.json?.capabilities) && manifest.json.capabilities.length >= 4 && /\/api\/resources$/.test(manifest.json?.endpoints?.resources || ''), manifest.text?.slice(0, 120));
+check('AI plugin manifest CORS', manifest.headers.get('access-control-allow-origin') === '*');
+
+const agentInfo = await call('GET', '/api/agent-info');
+check('agent-info manifest served', agentInfo.status === 200 && agentInfo.json?.name_for_model === 'resource_reuse_platform' && /\/api\/listings$/.test(agentInfo.json?.endpoints?.listings || '') && agentInfo.json?.capabilities?.length >= 4);
+check('agent-info CORS', agentInfo.headers.get('access-control-allow-origin') === '*');
+
+const specRes = await call('GET', '/openapi.json');
+const spec = specRes.json;
+check('OpenAPI spec served', specRes.status === 200 && /^3\.0\.\d+$/.test(spec?.openapi || '') && spec?.info?.title === 'RE:SOURCE API');
+const requiredOps = [['/api/resources', 'get'], ['/api/resources', 'post'], ['/api/listings', 'get'], ['/api/ai/second-life', 'post']];
+check('OpenAPI documents required endpoints', requiredOps.every(([p, m]) => spec?.paths?.[p]?.[m]?.responses && Object.keys(spec.paths[p][m].responses).length > 0));
+const unresolvedRefs = [];
+const walkRefs = (node) => {
+  if (!node || typeof node !== 'object') return;
+  if (typeof node.$ref === 'string') {
+    const parts = node.$ref.replace(/^#\//, '').split('/');
+    let cur = spec;
+    for (const p of parts) cur = cur?.[p];
+    if (!cur) unresolvedRefs.push(node.$ref);
+  }
+  for (const value of Object.values(node)) walkRefs(value);
+};
+walkRefs(spec);
+check('OpenAPI schema refs resolve', unresolvedRefs.length === 0, unresolvedRefs.join(', '));
+check('OpenAPI CORS', specRes.headers.get('access-control-allow-origin') === '*');
+
+check('API response CORS', resourcesAfter.headers.get('access-control-allow-origin') === '*');
+const preflightApi = await call('OPTIONS', '/api/resources');
+check('API preflight CORS', preflightApi.status === 204 && preflightApi.headers.get('access-control-allow-origin') === '*' && /GET/.test(preflightApi.headers.get('access-control-allow-methods') || '') && /POST/.test(preflightApi.headers.get('access-control-allow-methods') || '') && /content-type/i.test(preflightApi.headers.get('access-control-allow-headers') || ''));
+const preflightManifest = await call('OPTIONS', '/.well-known/ai-plugin.json');
+check('manifest preflight CORS', preflightManifest.status === 204 && preflightManifest.headers.get('access-control-allow-origin') === '*');
+const preflightSpec = await call('OPTIONS', '/openapi.json');
+check('OpenAPI preflight CORS', preflightSpec.status === 204 && preflightSpec.headers.get('access-control-allow-origin') === '*');
+
 const adminLogin = await call('POST', '/api/auth/login', { email: 'admin@example.com', password: 'resource123' }, 'admin');
 check('admin login', adminLogin.status === 200);
 
@@ -180,7 +229,7 @@ const home = await call('GET', '/');
 check('home page served', home.status === 200 && home.text.includes('RE:SOURCE'));
 
 const notFound = await call('GET', '/api/nope');
-check('unknown api 404', notFound.status === 404);
+check('unknown api 404', notFound.status === 404 && notFound.headers.get('access-control-allow-origin') === '*');
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

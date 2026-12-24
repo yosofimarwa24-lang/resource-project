@@ -157,8 +157,24 @@ neighbours using the **+ Share an Item** button (title, category, condition, loc
 description, contact and an optional photo). The board is powered by `/api/resources`:
 
 - `GET /api/resources` — returns all shared items, newest first (`{ items, total, storage }`).
+  Optional `?category=`, `?location=` and `?q=` query parameters filter by case-insensitive
+  partial match (for example `/api/resources?category=Books&location=Injil`).
 - `POST /api/resources` — validates the fields and saves the item, returning `{ ok, item }`
   immediately.
+
+### AI agent discovery and CORS
+
+External AI agents can discover and call the public API without any setup:
+
+- `GET /.well-known/ai-plugin.json` and `GET /api/agent-info` — JSON manifest describing
+  RE:SOURCE ("AI-powered resource reuse & community sharing platform for Herat, Afghanistan"),
+  its capabilities and links to its API endpoints.
+- `GET /openapi.json` — valid OpenAPI 3.0.3 specification documenting
+  `GET/POST /api/resources`, `GET /api/listings`, `POST /api/ai/second-life`, plus agent
+  info, categories and health.
+- All `/api/*`, `/.well-known/ai-plugin.json` and `/openapi.json` responses include
+  `Access-Control-Allow-Origin: *`; `OPTIONS` preflight requests return `204` with the
+  allowed methods and headers so browser-based agents can call the API directly.
 
 Storage is chosen automatically by `src/api/resources.js`:
 
@@ -184,7 +200,7 @@ of crashing the app.
 ## Project structure
 
 ```
-server.js               Node HTTP server: static files, /api router, /uploads, SPA fallback
+server.js               Node HTTP server: static files, /api router, CORS, discovery, /uploads, SPA fallback
 src/
   db.js                 SQLite connection (node:sqlite DatabaseSync), schema init
   auth.js               scrypt password hashing, signed session cookie (rs_session)
@@ -196,7 +212,7 @@ src/
   vision.js             Google Gemini vision client, prompt + schema, response validation
   ai.js                 local reuse library (categories, second-life generator)
   seed.js               demo data
-  api/                  auth, listings, requests, messages, ai, impact, community, resources, admin
+  api/                  auth, listings, requests, messages, ai, impact, community, resources, discovery, admin
 public/
   index.html            app shell (header, mobile nav, main, footer, toasts, modal)
   css/app.css           design system and animations (emerald / forest / warm white)
@@ -216,7 +232,7 @@ data/
 scripts/
   reset.js              wipe + re-seed database and uploads
   seed-cli.js           seed only if the database is empty
-  smoke.mjs             API regression test (40 checks)
+  smoke.mjs             API regression test (56 checks)
 standalone/
   index.html            single-file offline version — double-click, no server or Node.js needed
 .standalone-build/      sources used to rebuild standalone/index.html (esbuild + browser shims)

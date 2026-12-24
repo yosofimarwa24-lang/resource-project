@@ -99,6 +99,15 @@ function validateInput(body) {
   return { title, category, condition, location, description, contact, imageUrl };
 }
 
+function filtersFromQuery(query) {
+  const read = (key, max) => clean(query && typeof query.get === 'function' ? query.get(key) ?? '' : '', max);
+  return {
+    category: read('category', 80),
+    location: read('location', 120),
+    q: read('q', 120),
+  };
+}
+
 function toIso(value) {
   if (value instanceof Date) return value.toISOString();
   const s = String(value ?? '');
@@ -218,11 +227,29 @@ async function getPgPool() {
   }
 }
 
-async function listPg(pool) {
+async function listPg(pool, filters = {}) {
+  const where = [];
+  const params = [];
+  if (filters.category) {
+    params.push(`%${filters.category}%`);
+    where.push(`category ILIKE $${params.length}`);
+  }
+  if (filters.location) {
+    params.push(`%${filters.location}%`);
+    where.push(`location ILIKE $${params.length}`);
+  }
+  if (filters.q) {
+    params.push(`%${filters.q}%`);
+    const n = params.length;
+    where.push(`(title ILIKE $${n} OR description ILIKE $${n})`);
+  }
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const { rows } = await pool.query(
     `SELECT id, title, category, condition, location, description, contact, image_url, created_at
      FROM shared_items
+     ${clause}
      ORDER BY created_at DESC, id DESC`,
+    params,
   );
   return rows.map(shapeItem);
 }
@@ -258,12 +285,29 @@ function ensureLocalSeeded() {
   localSeeded = true;
 }
 
-function listLocal() {
+function listLocal(filters = {}) {
   ensureLocalSeeded();
+  const where = [];
+  const params = [];
+  if (filters.category) {
+    params.push(`%${filters.category}%`);
+    where.push('LOWER(category) LIKE LOWER(?)');
+  }
+  if (filters.location) {
+    params.push(`%${filters.location}%`);
+    where.push('LOWER(location) LIKE LOWER(?)');
+  }
+  if (filters.q) {
+    params.push(`%${filters.q}%`, `%${filters.q}%`);
+    where.push('(LOWER(title) LIKE LOWER(?) OR LOWER(description) LIKE LOWER(?))');
+  }
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   return all(
     `SELECT id, title, category, condition, location, description, contact, image_url, created_at
      FROM shared_items
+     ${clause}
      ORDER BY created_at DESC, id DESC`,
+    ...params,
   ).map(shapeItem);
 }
 
@@ -287,18 +331,19 @@ function insertLocal(input) {
 const DB_DOWN_MESSAGE = 'The community resources database is not reachable right now. Please try again shortly.';
 
 export function register(router) {
-  router.get('/api/resources', async () => {
+  router.get('/api/resources', async ({ query }) => {
+    const filters = filtersFromQuery(query);
     const pool = await getPgPool();
     if (pool) {
       try {
-        const items = await listPg(pool);
+        const items = await listPg(pool, filters);
         return { items, total: items.length, storage: 'postgres' };
       } catch (err) {
         console.error('[resources] PostgreSQL read failed:', err?.message || err);
         throw new HttpError(503, DB_DOWN_MESSAGE);
       }
     }
-    const items = listLocal();
+    const items = listLocal(filters);
     return { items, total: items.length, storage: 'local' };
   });
 
